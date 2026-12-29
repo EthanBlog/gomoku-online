@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>五子棋 · 在线对战</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f5f8;color:#202735;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;display:flex;justify-content:center;padding:24px}
+main{width:min(760px,100%)}h1{text-align:center;margin:4px 0 18px}.panel{background:white;border-radius:16px;padding:16px;margin-bottom:14px;box-shadow:0 4px 18px #1b2b4410}
+.controls{display:flex;gap:8px;flex-wrap:wrap;align-items:center}input,button{font:inherit;border-radius:9px;padding:10px 13px;border:1px solid #d5dbe5}button{background:#263b59;color:white;border:0;cursor:pointer}button:disabled{opacity:.45;cursor:not-allowed}input{width:130px}
+#status{font-weight:600;margin:8px 0}#board{width:min(100%,620px);aspect-ratio:1;display:block;margin:auto;touch-action:manipulation}
+.small{color:#687386;font-size:14px}.hidden{display:none}
+</style></head><body><main><h1>五子棋 · 在线对战</h1>
+<section class="panel"><div class="controls"><button id="create">创建房间</button><input id="code" maxlength="5" placeholder="房间码"><button id="join">加入房间</button><button id="copy" disabled>复制房间码</button></div><div id="status">正在连接服务器…</div><div class="small" id="info">创建房间后，把房间码发给朋友即可联机。</div></section>
+<section class="panel"><canvas id="board" width="600" height="600"></canvas><div class="controls" style="margin-top:12px;justify-content:center"><button id="undo" disabled>申请悔棋</button><button id="restart" disabled>重新开始</button><button id="leave" disabled>离开房间</button></div></section>
+<p class="small" style="text-align:center">黑棋先手 · 15×15 棋盘 · 房间最多两人</p></main>
+<script>
+const $=id=>document.getElementById(id), canvas=$('board'),ctx=canvas.getContext('2d');
+let socket,roomCode='',myColor='',state=null,connected=false;
+function status(s){$('status').textContent=s}
+function connect(){const scheme=location.protocol==='https:'?'wss':'ws';socket=new WebSocket(scheme+'://'+location.host);
+socket.onopen=()=>{connected=true;status('服务器已连接，请创建或加入房间');};
+socket.onclose=()=>{connected=false;status('连接已断开，请刷新页面重试');};
+socket.onerror=()=>status('连接服务器失败');socket.onmessage=e=>{const m=JSON.parse(e.data);
+if(m.type==='error'){status(m.message);return}
+if(m.type==='joined'){roomCode=m.code;myColor=m.myColor;state=m;update();status('已加入房间 '+roomCode+'，你是'+(myColor==='black'?'黑棋':'白棋'));$('code').value=roomCode}
+if(m.type==='state'){state=m;update()}
+if(m.type==='opponent_left')status('对手已离开，等待新玩家加入');
+if(m.type==='undo_request'&&confirm('对方申请悔棋，是否同意？'))socket.send(JSON.stringify({type:'undo_reply',accept:true}));else if(m.type==='undo_request')socket.send(JSON.stringify({type:'undo_reply',accept:false}));
+if(m.type==='undo_result')status(m.accepted?'悔棋成功':'对方拒绝悔棋');
+if(m.type==='left'){roomCode='';myColor='';state=null;update();status('已离开房间')}
+};}
+function send(o){if(socket&&socket.readyState===1)socket.send(JSON.stringify(o));else status('尚未连接服务器')}
+$('create').onclick=()=>send({type:'create'});
+$('join').onclick=()=>{const code=$('code').value.trim().toUpperCase();if(code.length!==5)return status('请输入 5 位房间码');send({type:'join',code})};
+$('copy').onclick=()=>navigator.clipboard?.writeText(roomCode).then(()=>status('房间码已复制：'+roomCode));
+$('undo').onclick=()=>send({type:'undo_request'});$('restart').onclick=()=>{if(confirm('确定重新开始？'))send({type:'restart'})};
+$('leave').onclick=()=>send({type:'leave'});
+function update(){const inRoom=!!roomCode;$('copy').disabled=!inRoom;$('undo').disabled=!inRoom||!state?.history?.length;$('restart').disabled=!inRoom;$('leave').disabled=!inRoom;$('info').textContent=inRoom?'房间码：'+roomCode+' · '+(state.players===2?'两位玩家已就绪':'等待朋友加入…'):'创建房间后，把房间码发给朋友即可联机。';draw();
+if(state){if(state.status==='finished')status((state.winner==='black'?'黑棋':'白棋')+'获胜！');else if(state.status==='draw')status('平局！');else status(state.players===2?(state.turn===myColor?'轮到你落子':'等待对手落子'):'等待朋友加入房间…');}}
+function draw(){ctx.clearRect(0,0,600,600);ctx.fillStyle='#e8bd78';ctx.fillRect(0,0,600,600);ctx.strokeStyle='#654a2e';ctx.lineWidth=1;
+for(let i=0;i<15;i++){let p=30+i*38.57;ctx.beginPath();ctx.moveTo(30,p);ctx.lineTo(570,p);ctx.stroke();ctx.beginPath();ctx.moveTo(p,30);ctx.lineTo(p,570);ctx.stroke()}
+[3,7,11].forEach(a=>[3,7,11].forEach(b=>{ctx.fillStyle='#654a2e';ctx.beginPath();ctx.arc(30+a*38.57,30+b*38.57,3,0,Math.PI*2);ctx.fill()}));
+if(state?.board)state.board.forEach((row,r)=>row.forEach((v,c)=>{if(!v)return;ctx.beginPath();ctx.arc(30+c*38.57,30+r*38.57,16,0,Math.PI*2);ctx.fillStyle=v==='black'?'#171717':'#fff';ctx.fill();ctx.strokeStyle='#555';ctx.stroke()}));
+}
+canvas.onclick=e=>{if(!roomCode||!state||state.players!==2||state.turn!==myColor||state.status!=='playing')return;const rect=canvas.getBoundingClientRect(),x=(e.clientX-rect.left)*600/rect.width,y=(e.clientY-rect.top)*600/rect.height;const c=Math.round((x-30)/38.57),r=Math.round((y-30)/38.57);if(r>=0&&r<15&&c>=0&&c<15)send({type:'move',r,c})};
+connect();
+</script></body></html>
