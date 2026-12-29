@@ -39,6 +39,7 @@ function leave(ws) {
   room.players = room.players.filter(p => p.ws !== ws);
   if (room.players.length === 0) rooms.delete(code);
   else {
+    broadcast(room, 'chat', {sender:'系统', text:'对手离开了房间', system:true});
     // Keep the remaining player's color; the next entrant receives the other color.
     broadcast(room, 'opponent_left', { players: room.players.length });
   }
@@ -69,7 +70,7 @@ wss.on('connection', ws => {
       if (msg.type === 'create') {
         do { code = Math.random().toString(36).slice(2,7).toUpperCase(); } while (rooms.has(code));
         const room = { code, board:Array.from({length:15},()=>Array(15).fill(null)), turn:'black',
-          players:[{ws,color:'black'}], status:'playing', winner:null, history:[] };
+          players:[{ws,color:'black'}], status:'playing', winner:null, history:[], chatMessages:[] };
         rooms.set(code, room); ws.roomCode = code;
         return send(ws,'joined',{...roomSnapshot(room),myColor:'black'});
       }
@@ -80,13 +81,22 @@ wss.on('connection', ws => {
       room.players.push({ws,color}); ws.roomCode = code;
       broadcast(room,'state',{...roomSnapshot(room)});
       send(ws,'joined',{...roomSnapshot(room),myColor:color});
+      send(ws,'chat_history',{messages:room.chatMessages.slice(-40)});
+      broadcast(room,'chat',{sender:'系统',text:(color==='black'?'黑棋':'白棋')+'加入了房间',system:true});
       return;
     }
     const room = rooms.get(ws.roomCode);
     if (!room) return send(ws,'error',{message:'请先加入房间'});
     const player = room.players.find(p=>p.ws===ws);
     if (!player) return;
-    if (msg.type === 'move') {
+    if (msg.type === 'chat') {
+      const text = typeof msg.text === 'string' ? msg.text.trim().slice(0,200) : '';
+      if (!text) return;
+      const message = { sender: player.color, text, time: Date.now() };
+      room.chatMessages.push(message);
+      if (room.chatMessages.length > 100) room.chatMessages.shift();
+      broadcast(room, 'chat', message);
+    } else if (msg.type === 'move') {
       const {r,c}=msg;
       if (room.status!=='playing' || player.color!==room.turn || !Number.isInteger(r) || !Number.isInteger(c) ||
           r<0 || r>=15 || c<0 || c>=15 || room.board[r][c]) return;
