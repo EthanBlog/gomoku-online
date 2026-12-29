@@ -4,7 +4,15 @@
 *{box-sizing:border-box}body{margin:0;background:#f3f5f8;color:#202735;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;display:flex;justify-content:center;padding:24px}
 main{width:min(760px,100%)}h1{text-align:center;margin:4px 0 18px}.panel{background:white;border-radius:16px;padding:16px;margin-bottom:14px;box-shadow:0 4px 18px #1b2b4410}
 .controls{display:flex;gap:8px;flex-wrap:wrap;align-items:center}input,button{font:inherit;border-radius:9px;padding:10px 13px;border:1px solid #d5dbe5}button{background:#263b59;color:white;border:0;cursor:pointer}button:disabled{opacity:.45;cursor:not-allowed}input{width:130px}
-#status{font-weight:600;margin:8px 0}#board{width:min(100%,620px);aspect-ratio:1;display:block;margin:auto;touch-action:manipulation}
+#status{font-weight:600;margin:8px 0}#board{width:100%;max-width:620px;aspect-ratio:1;display:block;margin:auto;touch-action:manipulation}
+.gameLayout{display:grid;grid-template-columns:minmax(0,1fr) 245px;gap:16px;align-items:start}
+#chat{border:1px solid #e1e6ee;border-radius:12px;padding:12px;display:flex;flex-direction:column;min-height:300px;height:min(620px,100%);background:#fbfcfe}
+#chat h3{margin:0 0 8px;font-size:17px}#chatHint{font-size:12px;color:#7b8493;margin-bottom:8px}
+#chatMessages{flex:1;overflow-y:auto;min-height:180px;max-height:470px;display:flex;flex-direction:column;gap:8px;padding:4px 2px}
+.chatMsg{background:#eef2f8;border-radius:10px;padding:7px 9px;font-size:13px;overflow-wrap:anywhere}
+.chatMsg.mine{background:#e6f3ff}.chatMsg.system{background:transparent;color:#8992a0;text-align:center;font-size:12px}
+.chatSender{font-weight:700;margin-right:6px}.chatForm{display:flex;gap:6px;margin-top:8px}.chatForm input{min-width:0;width:100%;flex:1;padding:9px}.chatForm button{padding:8px 12px}
+@media(max-width:700px){.gameLayout{grid-template-columns:1fr}#chat{height:260px;min-height:260px}#chatMessages{max-height:170px}}
 .small{color:#687386;font-size:14px}.hidden{display:none}
 
 #winOverlay{position:fixed;inset:0;background:#101827bb;display:none;align-items:center;justify-content:center;z-index:20;padding:20px}
@@ -14,7 +22,7 @@ main{width:min(760px,100%)}h1{text-align:center;margin:4px 0 18px}.panel{backgro
 #winClose{margin-top:12px}@keyframes fadeIn{from{opacity:0}to{opacity:1}}@keyframes pop{from{transform:scale(.6)}to{transform:scale(1)}}@keyframes bounce{to{transform:translateY(-9px)}}
 </style></head><body><main><h1>五子棋 · 在线对战</h1>
 <section class="panel"><div class="controls"><button id="create">创建房间</button><input id="code" maxlength="5" placeholder="房间码"><button id="join">加入房间</button><button id="copy" disabled>复制房间码</button></div><div id="status">正在连接服务器…</div><div class="small" id="info">创建房间后，把房间码发给朋友即可联机。</div></section>
-<section class="panel"><canvas id="board" width="600" height="600"></canvas><div class="controls" style="margin-top:12px;justify-content:center"><button id="undo" disabled>申请悔棋</button><button id="restart" disabled>重新开始</button><button id="leave" disabled>离开房间</button></div></section>
+<section class="panel"><div class="gameLayout"><canvas id="board" width="600" height="600"></canvas><aside id="chat"><h3>💬 房间聊天室</h3><div id="chatHint">加入房间后即可与对手聊天</div><div id="chatMessages"></div><form class="chatForm" id="chatForm"><input id="chatInput" maxlength="200" placeholder="输入消息…" autocomplete="off" disabled><button id="chatSend" disabled>发送</button></form></aside></div><div class="controls" style="margin-top:12px;justify-content:center"><button id="undo" disabled>申请悔棋</button><button id="restart" disabled>重新开始</button><button id="leave" disabled>离开房间</button></div></section>
 <p class="small" style="text-align:center">黑棋先手 · 15×15 棋盘 · 房间最多两人</p></main><div id="winOverlay"><div class="winCard"><div class="trophy">🏆</div><h2 id="winTitle">恭喜获胜！</h2><p id="winText">精彩的一局！</p><button id="winClose">知道了</button></div></div>
 <script>
 const $=id=>document.getElementById(id), canvas=$('board'),ctx=canvas.getContext('2d');
@@ -26,11 +34,11 @@ socket.onclose=()=>{connected=false;status('连接已断开，请刷新页面重
 socket.onerror=()=>status('连接服务器失败');socket.onmessage=e=>{const m=JSON.parse(e.data);
 if(m.type==='error'){status(m.message);return}
 if(m.type==='joined'){roomCode=m.code;myColor=m.myColor;state=m;update();status('已加入房间 '+roomCode+'，你是'+(myColor==='black'?'黑棋':'白棋'));$('code').value=roomCode}
-if(m.type==='state'){state=m;update()}
+if(m.type==='state'){state=m;update()}\nif(m.type==='chat'){addChat(m)}\nif(m.type==='chat_history'){ $('chatMessages').innerHTML=''; (m.messages||[]).forEach(addChat); }
 if(m.type==='opponent_left')status('对手已离开，等待新玩家加入');
 if(m.type==='undo_request'&&confirm('对方申请悔棋，是否同意？'))socket.send(JSON.stringify({type:'undo_reply',accept:true}));else if(m.type==='undo_request')socket.send(JSON.stringify({type:'undo_reply',accept:false}));
 if(m.type==='undo_result')status(m.accepted?'悔棋成功':'对方拒绝悔棋');
-if(m.type==='left'){roomCode='';myColor='';state=null;update();status('已离开房间')}
+if(m.type==='left'){roomCode='';myColor='';state=null;$('chatMessages').innerHTML='';update();status('已离开房间')}
 };}
 function send(o){if(socket&&socket.readyState===1)socket.send(JSON.stringify(o));else status('尚未连接服务器')}
 $('create').onclick=()=>send({type:'create'});
@@ -38,7 +46,9 @@ $('join').onclick=()=>{const code=$('code').value.trim().toUpperCase();if(code.l
 $('copy').onclick=()=>navigator.clipboard?.writeText(roomCode).then(()=>status('房间码已复制：'+roomCode));
 $('undo').onclick=()=>send({type:'undo_request'});$('restart').onclick=()=>{if(confirm('确定重新开始？'))send({type:'restart'})};
 $('leave').onclick=()=>send({type:'leave'});$('winClose').onclick=()=> $('winOverlay').classList.remove('show');
-function update(){const inRoom=!!roomCode;$('copy').disabled=!inRoom;$('undo').disabled=!inRoom||!state?.history?.length;$('restart').disabled=!inRoom;$('leave').disabled=!inRoom;
+$('chatForm').addEventListener('submit',e=>{e.preventDefault();const text=$('chatInput').value.trim();if(!text||!roomCode)return;send({type:'chat',text});$('chatInput').value='';});
+function addChat(m){const box=$('chatMessages'),item=document.createElement('div');item.className='chatMsg'+(m.system?' system':m.sender===myColor?' mine':'');if(m.system){item.textContent=m.text;}else{const who=document.createElement('span');who.className='chatSender';who.textContent=m.sender==='black'?'黑棋':'白棋';const body=document.createElement('span');body.textContent=m.text;item.append(who,body);}box.appendChild(item);box.scrollTop=box.scrollHeight;}
+function update(){const inRoom=!!roomCode;$('chatInput').disabled=!inRoom;$('chatSend').disabled=!inRoom;$('chatHint').textContent=inRoom?'房间 '+roomCode+' · 仅房间内玩家可见':'加入房间后即可与对手聊天';$('copy').disabled=!inRoom;$('undo').disabled=!inRoom||!state?.history?.length;$('restart').disabled=!inRoom;$('leave').disabled=!inRoom;
 const last=state?.lastMove||(state?.history?.length?state.history[state.history.length-1]:null);
 $('info').textContent=inRoom?'房间码：'+roomCode+' · '+(state.players===2?'两位玩家已就绪':'等待朋友加入…')+(last?' · 最近落子：'+(last.color==='black'?'黑棋':'白棋'):''):'创建房间后，把房间码发给朋友即可联机。';draw();
 if(state?.status==='finished'){status((state.winner==='black'?'黑棋':'白棋')+'获胜！');const key=roomCode+':'+state.history.length+':'+state.winner;if(celebrated!==key){celebrated=key;$('winTitle').textContent=(state.winner===myColor?'恭喜你，':'')+(state.winner==='black'?'黑棋':'白棋')+'获胜！';$('winText').textContent=state.winner===myColor?'太棒了！你赢得了本局。':'本局结束，再接再厉！';$('winOverlay').classList.add('show');}}
