@@ -15,7 +15,7 @@ function broadcast(room, type, data = {}) {
 }
 function roomSnapshot(room) {
   return { code: room.code, board: room.board, turn: room.turn, players: room.players.length,
-    myColor: null, status: room.status, winner: room.winner };
+    myColor: null, status: room.status, winner: room.winner, history: room.history };
 }
 function winAt(board, r, c, color) {
   const dirs = [[1,0],[0,1],[1,1],[1,-1]];
