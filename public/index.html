@@ -34,7 +34,9 @@ socket.onclose=()=>{connected=false;status('连接已断开，请刷新页面重
 socket.onerror=()=>status('连接服务器失败');socket.onmessage=e=>{const m=JSON.parse(e.data);
 if(m.type==='error'){status(m.message);return}
 if(m.type==='joined'){roomCode=m.code;myColor=m.myColor;state=m;update();status('已加入房间 '+roomCode+'，你是'+(myColor==='black'?'黑棋':'白棋'));$('code').value=roomCode}
-if(m.type==='state'){state=m;update()}\nif(m.type==='chat'){addChat(m)}\nif(m.type==='chat_history'){ $('chatMessages').innerHTML=''; (m.messages||[]).forEach(addChat); }
+if(m.type==='state'){state=m;update()}
+if(m.type==='chat'){addChat(m)}
+if(m.type==='chat_history'){ $('chatMessages').innerHTML=''; (m.messages||[]).forEach(addChat); }
 if(m.type==='opponent_left')status('对手已离开，等待新玩家加入');
 if(m.type==='undo_request'&&confirm('对方申请悔棋，是否同意？'))socket.send(JSON.stringify({type:'undo_reply',accept:true}));else if(m.type==='undo_request')socket.send(JSON.stringify({type:'undo_reply',accept:false}));
 if(m.type==='undo_result')status(m.accepted?'悔棋成功':'对方拒绝悔棋');
